@@ -1,0 +1,80 @@
+name: Build Simmer Street APK
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find project files
+        run: |
+          echo "Repo contents:"
+          find . -maxdepth 3 -not -path './.git/*' -not -path './.git' | sort | head -60
+          FOUND=$(find . -maxdepth 3 -name capacitor.config.json -not -path '*/node_modules/*' | head -n1)
+          if [ -z "$FOUND" ]; then
+            echo "::error::capacitor.config.json was not found anywhere in the repo. Upload all files from the simmer-street-apk folder."
+            exit 1
+          fi
+          DIR=$(dirname "$FOUND")
+          if [ "$DIR" != "." ]; then
+            echo "Project is inside '$DIR' - copying it to the repo root for this build."
+            cp -a "$DIR"/. .
+          fi
+          test -f package.json || { echo "::error::package.json is missing from the project folder."; exit 1; }
+          if grep -q "PASTE_YOUR_EXEC_URL_HERE" capacitor.config.json; then echo "::warning::capacitor.config.json still has the placeholder URL. The APK will build but show nothing until you paste your /exec URL."; fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Prepare Android SDK (preinstalled on the runner)
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "Android SDK at: $SDK"
+          ls "$SDK/platforms" 2>/dev/null || true
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKM" ]; then
+            yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+            [ -d "$SDK/platforms/android-35" ] || "$SDKM" "platforms;android-35" || true
+          else
+            echo "::warning::sdkmanager not found; Gradle will try to download any missing SDK parts itself."
+          fi
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Hide Apps Script banner
+        run: |
+          if [ -f patches/MainActivity.java ]; then
+            cp patches/MainActivity.java android/app/src/main/java/com/gumiho/simmerstreet/MainActivity.java
+          else
+            echo "::warning::patches/MainActivity.java not found, so the banner will not be hidden."
+          fi
+
+      - name: Generate launcher icons
+        run: npx capacitor-assets generate --android
+
+      - name: Sync config
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SimmerStreet-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
