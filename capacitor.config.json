@@ -1,0 +1,14 @@
+{
+  "appId": "com.gumiho.simmerstreet",
+  "appName": "Simmer Street",
+  "webDir": "www",
+  "server": {
+    "url": "https://script.google.com/macros/s/AKfycbwe4m4BAFC2nNeY6eD1xYKFzQHnMzdTfAZvGobYErau9r2W_XSDxMC6LDuxeDOnLujL/exec",
+    "cleartext": false,
+    "allowNavigation": [
+      "script.google.com",
+      "*.googleusercontent.com",
+      "accounts.google.com"
+    ]
+  }
+}
